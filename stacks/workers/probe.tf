@@ -1,3 +1,3 @@
 resource "terraform_data" "probe" {
-  input = "m36-base-3"
+  input = "m36-base-4"
 }
