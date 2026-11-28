@@ -1,3 +1,3 @@
 resource "terraform_data" "probe" {
-  input = "m35-acceptance-2"
+  input = "m36-g2-twolevel"
 }
