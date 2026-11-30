@@ -1,3 +1,3 @@
 globals {
-  version = "bmo3"
+  version = "bmo4"
 }
