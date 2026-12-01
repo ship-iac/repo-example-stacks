@@ -1,0 +1,56 @@
+name: probe-m38-p1
+on:
+  workflow_dispatch:
+    inputs:
+      n: { required: false, default: "300" }
+permissions: { contents: read }
+jobs:
+  p1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: { name: shipmate-engine, deployment: false }
+    steps:
+      - id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: 4326562
+          private-key: ${{ secrets.SHIPMATE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          N: ${{ inputs.n }}
+        run: |
+          set -u
+          r=repos/$GITHUB_REPOSITORY
+          tree=$(gh api $r/commits/HEAD --jq .commit.tree.sha)
+          node=$(gh api $r --jq .node_id)
+          mkdir -p out
+          export r tree node
+          one() {
+            i=$1
+            c=$(gh api -X POST $r/git/commits -f message="probe-m38 $i" -f tree=$tree --jq .sha 2>out/c$i.err) || { echo "COMMIT_FAIL $i"; return; }
+            gh api -X POST $r/git/refs -f ref=refs/probe-m38/r$i -f sha=$c --jq .ref >/dev/null 2>out/r$i.err || { echo "REF_FAIL $i"; return; }
+            q='mutation($r:ID!,$n:String!,$o:GitObjectID!){updateRefs(input:{repositoryId:$r,refUpdates:[{name:$n,beforeOid:"0000000000000000000000000000000000000000",afterOid:$o}]}){clientMutationId}}'
+            gh api graphql -f query="$q" -f r=$node -f n=refs/probe-m38/g$i -f o=$c >/dev/null 2>out/g$i.err || { echo "GQL_FAIL $i"; return; }
+            echo "OK $i"
+          }
+          export -f one
+          start=$(date +%s)
+          seq 1 "$N" | xargs -P 8 -I{} bash -c 'one {}' > out/results.txt
+          echo "elapsed $(( $(date +%s) - start )) s"
+          cut -d' ' -f1 out/results.txt | sort | uniq -c
+          echo "== distinct stderr"
+          cat out/*.err | sort | uniq -c | sort -rn | head -20
+          gh api -i rate_limit 2>&1 | grep -i '^x-ratelimit' || true
+      - if: always()
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          sleep 90
+          r=repos/$GITHUB_REPOSITORY
+          node=$(gh api $r --jq .node_id)
+          gh api $r/git/matching-refs/probe-m38 --jq '[.[] | {name: .ref, beforeOid: .object.sha, afterOid: "0000000000000000000000000000000000000000"}]' > u.json
+          echo "refs to delete: $(jq length u.json)"
+          jq -n --arg q 'mutation($r:ID!,$u:[RefUpdate!]!){updateRefs(input:{repositoryId:$r,refUpdates:$u}){clientMutationId}}' --arg r "$node" --slurpfile u u.json '{query:$q,variables:{r:$r,u:$u[0]}}' > q.json
+          gh api graphql --input q.json
+          echo "left: $(gh api $r/git/matching-refs/probe-m38 --jq length)"
