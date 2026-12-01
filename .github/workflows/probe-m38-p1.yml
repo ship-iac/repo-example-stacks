@@ -24,15 +24,13 @@ jobs:
           r=repos/$GITHUB_REPOSITORY
           tree=$(gh api $r/commits/HEAD --jq .commit.tree.sha)
           node=$(gh api $r --jq .node_id)
+          c=$(gh api -X POST $r/git/commits -f message="probe-m38 gql" -f tree=$tree --jq .sha)
           mkdir -p out
-          export r tree node
+          export node c
           one() {
             i=$1
-            c=$(gh api -X POST $r/git/commits -f message="probe-m38 $i" -f tree=$tree --jq .sha 2>out/c$i.err) || { echo "COMMIT_FAIL $i"; return; }
-            gh api -X POST $r/git/refs -f ref=refs/probe-m38/r$i -f sha=$c --jq .ref >/dev/null 2>out/r$i.err || { echo "REF_FAIL $i"; return; }
-            q='mutation($r:ID!,$n:String!,$o:GitObjectID!){updateRefs(input:{repositoryId:$r,refUpdates:[{name:$n,beforeOid:"0000000000000000000000000000000000000000",afterOid:$o}]}){clientMutationId}}'
-            gh api graphql -f query="$q" -f r=$node -f n=refs/probe-m38/g$i -f o=$c >/dev/null 2>out/g$i.err || { echo "GQL_FAIL $i"; return; }
-            echo "OK $i"
+            q='mutation($r:ID!,$n:GitRefname!,$o:GitObjectID!){updateRefs(input:{repositoryId:$r,refUpdates:[{name:$n,beforeOid:"0000000000000000000000000000000000000000",afterOid:$o}]}){clientMutationId}}'
+            if gh api graphql -f query="$q" -f r=$node -f n=refs/probe-m38/g$i -f o=$c >out/g$i.out 2>out/g$i.err; then echo "OK $i"; else echo "GQL_FAIL $i"; fi
           }
           export -f one
           start=$(date +%s)
@@ -40,17 +38,22 @@ jobs:
           echo "elapsed $(( $(date +%s) - start )) s"
           cut -d' ' -f1 out/results.txt | sort | uniq -c
           echo "== distinct stderr"
-          cat out/*.err | sort | uniq -c | sort -rn | head -20
-          gh api -i rate_limit 2>&1 | grep -i '^x-ratelimit' || true
+          cat out/*.err | sed -E 's/(request ID|Please include `)[^ `]*/\1 X/' | sort | uniq -c | sort -rn | head -10
+          echo "== distinct stdout of failures"
+          for i in $(grep GQL_FAIL out/results.txt | cut -d' ' -f2 | head -200); do cat out/g$i.out; echo; done | sed -E 's/[0-9A-F]{4}:[0-9A-F:]+/X/g; s/on [0-9T:-]+Z/on T/' | sort | uniq -c | sort -rn | head -10
       - if: always()
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
         run: |
-          sleep 90
+          sleep 120
           r=repos/$GITHUB_REPOSITORY
           node=$(gh api $r --jq .node_id)
-          gh api $r/git/matching-refs/probe-m38 --jq '[.[] | {name: .ref, beforeOid: .object.sha, afterOid: "0000000000000000000000000000000000000000"}]' > u.json
-          echo "refs to delete: $(jq length u.json)"
-          jq -n --arg q 'mutation($r:ID!,$u:[RefUpdate!]!){updateRefs(input:{repositoryId:$r,refUpdates:$u}){clientMutationId}}' --arg r "$node" --slurpfile u u.json '{query:$q,variables:{r:$r,u:$u[0]}}' > q.json
-          gh api graphql --input q.json
+          q='mutation($r:ID!,$u:[RefUpdate!]!){updateRefs(input:{repositoryId:$r,refUpdates:$u}){clientMutationId}}'
+          for pass in 1 2 3 4 5; do
+            gh api $r/git/matching-refs/probe-m38 --jq '[.[] | {name: .ref, beforeOid: .object.sha, afterOid: "0000000000000000000000000000000000000000"}] | .[:50]' > u.json
+            n=$(jq length u.json); echo "pass $pass: deleting $n"
+            [ "$n" -eq 0 ] && break
+            jq -n --arg q "$q" --arg r "$node" --slurpfile u u.json '{query:$q,variables:{r:$r,u:$u[0]}}' > q.json
+            gh api graphql --input q.json || sleep 30
+          done
           echo "left: $(gh api $r/git/matching-refs/probe-m38 --jq length)"
