@@ -1,3 +1,3 @@
 resource "terraform_data" "probe" {
-  input = "m36-post-1b"
+  input = "m38-g1-locks"
 }
