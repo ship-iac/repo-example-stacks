@@ -2,7 +2,7 @@ name: probe-m38-p4
 on:
   workflow_dispatch:
     inputs:
-      n: { required: false, default: "300" }
+      sizes: { required: false, default: "25 50 100 150 200 250" }
 permissions: { contents: read }
 jobs:
   p4:
@@ -18,7 +18,7 @@ jobs:
           permission-contents: write
       - env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
-          N: ${{ inputs.n }}
+          SIZES: ${{ inputs.sizes }}
         run: |
           set -u
           r=repos/$GITHUB_REPOSITORY
@@ -41,32 +41,17 @@ jobs:
           at() { echo "  $1 -> $(gh api $r/git/ref/${1#refs/} --jq .object.sha 2>/dev/null || echo absent)"; }
           u() { jq -n --arg n "$1" --arg b "$2" --arg a "$3" --argjson f "$4" '{name:$n,beforeOid:$b,afterOid:$a,force:$f}'; }
           echo "A=$A B=$B C=$C"
-          for x in x1 x2 x3 x4 x5 x6; do gh api -X POST $r/git/refs -f ref=$P/$x -f sha=$A > /dev/null; done
-
-          gql "1 create n1 + re-entry x1 A->B force=false" "[$(u $P/n1 $Z $B false),$(u $P/x1 $A $B false)]"
-          at $P/n1; at $P/x1
-          gql "2 create n2 + re-entry x2 wrong-before C->B force=false" "[$(u $P/n2 $Z $B false),$(u $P/x2 $C $B false)]"
-          at $P/n2; at $P/x2
-          gql "3 create n3 + create-over-existing x3" "[$(u $P/n3 $Z $B false),$(u $P/x3 $Z $B false)]"
-          at $P/n3; at $P/x3
-          gql "4 re-entry x4 A->B force=true right-before" "[$(u $P/x4 $A $B true)]"
-          at $P/x4
-          gql "5 re-entry x5 wrong-before C->B force=true" "[$(u $P/x5 $C $B true)]"
-          at $P/x5
-          gql "6 retry of 1 (same batch again)" "[$(u $P/n1 $Z $B false),$(u $P/x1 $A $B false)]"
-          at $P/n1; at $P/x1
-          gql "7 re-entry x6 A->A no-op + create n7" "[$(u $P/x6 $A $A false),$(u $P/n7 $Z $B false)]"
-          at $P/x6; at $P/n7
-
-          big=$(for i in $(seq 1 "$N"); do u $P/b$i $Z $C false; done | jq -s .)
-          gql "8 create $N in one call" "$big"
-          echo "  count $(gh api $r/git/matching-refs/probe-m38/p4/b --jq length)"
-          mix=$(for i in $(seq 1 "$N"); do u $P/b$i $C $B false; done | jq -s ". + [$(u $P/m1 $Z $B false)]")
-          gql "9 re-entry $N + 1 create in one call" "$mix"
-          echo "  at B: $(gh api $r/git/matching-refs/probe-m38/p4/b --jq "[.[]|select(.object.sha==\"$B\")]|length")"; at $P/m1
-          del=$(gh api $r/git/matching-refs/probe-m38/p4/b --jq '[.[]|{name:.ref,beforeOid:.object.sha,afterOid:"0000000000000000000000000000000000000000"}]')
-          gql "10 delete $N in one call" "$del"
-          echo "  left $(gh api $r/git/matching-refs/probe-m38/p4/b --jq length)"
+          for n in $SIZES; do
+            big=$(for i in $(seq 1 $n); do u $P/s$n-$i $Z $C false; done | jq -s .)
+            gql "create $n" "$big"
+            echo "  count $(gh api $r/git/matching-refs/probe-m38/p4/s$n- --jq length)"
+            re=$(for i in $(seq 1 $n); do u $P/s$n-$i $C $B true; done | jq -s .)
+            gql "re-entry force $n" "$re"
+            echo "  at B $(gh api $r/git/matching-refs/probe-m38/p4/s$n- --jq "[.[]|select(.object.sha==\"$B\")]|length")"
+            del=$(gh api $r/git/matching-refs/probe-m38/p4/s$n- --jq '[.[]|{name:.ref,beforeOid:.object.sha,afterOid:"0000000000000000000000000000000000000000"}]')
+            [ "$(echo "$del" | jq length)" -gt 0 ] && gql "delete $(echo "$del" | jq length)" "$del"
+            echo "  left $(gh api $r/git/matching-refs/probe-m38/p4/s$n- --jq length)"
+          done
       - if: always()
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
