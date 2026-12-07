@@ -1,3 +1,3 @@
 globals {
-  version = "m40a"
+  version = "m40b"
 }
