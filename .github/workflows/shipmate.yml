@@ -4,13 +4,11 @@ run-name: >-
   && format('shipmate · {0} pr={1} ref={2} comment={3}', inputs.verb, inputs.pr_number, inputs.ref, inputs.comment_id)
   || format('shipmate · {0}', github.event_name == 'pull_request_target'
   && github.event.action == 'closed' && 'release'
-  || github.event_name == 'pull_request_target' && github.event.action == 'edited'
-  && !github.event.changes.base && 'edit'
   || github.event_name == 'pull_request_target' && 'plan'
   || github.event_name == 'issue_comment' && 'comment' || 'deploy') }}
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, edited, ready_for_review, closed]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
   issue_comment:
     types: [created]
   push:
@@ -46,7 +44,7 @@ permissions: {}
 jobs:
   # Load-bearing id: every engine check name starts with it (`shipmate / plan / <env> / <stack>`).
   shipmate:
-    uses: ship-iac/shipmate/.github/workflows/entry.yml@5025edf5f075ddd4ee62367d845e53a240b76c5a
+    uses: ship-iac/shipmate/.github/workflows/entry.yml@main
     # Required: every engine job is capped by these; fewer kills the run with no log.
     permissions: { contents: read, checks: read, actions: read, issues: write, pull-requests: write, id-token: write }
     secrets:
