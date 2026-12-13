@@ -7,7 +7,7 @@ variable "region" {
   type = string
 }
 variable "app_version" {
-  default = "37d"
+  default = "bv0640rcbb267661a1c1-1797203349"
   type    = string
 }
 variable "fail_precondition" {
