@@ -1,20 +1,21 @@
-# Dynamic backend: the layout derives `TF_VAR_env` from each environment's own name
-# and `TF_VAR_region` from its `region`. Under `tf_vars` every environment in the matrix
-# needs an entry with a non-empty region, or the run refuses at detect.
+# Dynamic backend: one stack directory runs once per environment, so each entry's
+# `vars` sets the variables that tell its cells apart (the backend path reads
+# `var.env` and `var.region`). Under `tf_vars` every planned environment needs an
+# entry with non-empty `vars`, and no two entries may set the same `vars`.
 layout: tf_vars
 
 environments:
   # A targeted apply to dev-eu needs no approving review.
   dev-eu:
-    region: eu-west-1
+    vars: {TF_VAR_env: dev-eu, TF_VAR_region: eu-west-1}
     review: false
 
   dev-us:
-    region: us-east-1
+    vars: {TF_VAR_env: dev-us, TF_VAR_region: us-east-1}
 
   # dev-eu fully applies first. A green autoplan applies sbx with no comment.
   sbx:
-    region: eu-west-1
+    vars: {TF_VAR_env: sbx, TF_VAR_region: eu-west-1}
     needs: [dev-eu]
     apply_mode: auto
     review: false

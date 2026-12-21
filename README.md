@@ -12,7 +12,8 @@ failure modes — **without touching any real cloud**.
 
 This is the **DRY / dynamic-backend** layout: one stack directory is applied
 N times, once per environment, distinguished only by the `TF_VAR_env` /
-`TF_VAR_region` injected by each GitHub Environment. (Sibling repos
+`TF_VAR_region` each environment's `vars` sets in
+`.github/shipmate-config.yml`. (Sibling repos
 `repo-example-folders` and `repo-example-workspaces` prove the same engine
 against the folder-per-env and workspace-per-env layouts.)
 
@@ -162,8 +163,9 @@ Nothing in a stack's generated code hardcodes an environment or region.
   `.state/${var.env}/${var.region}/terraform.tfstate` — so state never collides
   across environments even though it's the same directory.
 
-In CI the values come from each GitHub Environment (`TF_VAR_env`,
-`TF_VAR_region`). By hand you export them:
+In CI the values come from each environment's `vars` in
+`.github/shipmate-config.yml` (`TF_VAR_env`, `TF_VAR_region`). By hand you
+export them:
 
 | Stack        | Example invocation |
 |--------------|--------------------|
