@@ -1,7 +1,7 @@
 name: shipmate drift dev-us
 on:
   schedule:
-    - cron: "47 4 * * *"
+    - cron: "41 4 * * *"
   workflow_dispatch:
 permissions: {}
 jobs:
