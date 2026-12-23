@@ -31,20 +31,16 @@ jobs:
             gh api graphql -f query='mutation($r:ID!,$n:GitRefname!,$b:GitObjectID!,$a:GitObjectID!){updateRefs(input:{repositoryId:$r,refUpdates:[{name:$n,beforeOid:$b,afterOid:$a,force:true}]}){clientMutationId}}' \
               -f r="$ID" -f n="refs/heads/$B" -f b="$1" -f a="$2"
           }
+          set +e
           ZERO=0000000000000000000000000000000000000000
+          B=probe/app-pr-51334279188
           ID=$(api "repos/$R" --jq .node_id)
-          NEW=$(api "repos/$R/git/ref/heads/main" --jq .object.sha)
-          OLD=$(api "repos/$R/commits?path=.github/workflows/probe-app-pr.yml&per_page=1" --jq '.[0].parents[0].sha')
-          echo "main $NEW, before the workflow change $OLD"
-          C1=$(empty "$OLD"); C2=$(empty "$NEW"); echo "c1=$C1 c2=$C2"
-          api "repos/$R/git/commits/$C1" --jq '"author \(.author.name), verified \(.verification.verified) \(.verification.reason)"'
-          echo "== create the branch on the old commit"; move $ZERO "$C1"; echo "exit $?"
-          N=$(api -X POST "repos/$R/pulls" -f title="probe: a pull request the App opened" -f head="$B" -f base=main -f body="Probe. Closed by the App." --jq .number); echo "== opened $N, exit $?"
-          sleep 50
-          echo "== move across a workflow change"; move "$C1" "$C2"; echo "exit $?"
-          echo "== a stale move must refuse"; move "$C1" "$C2"; echo "exit $?"
-          sleep 60
-          api "repos/$R/pulls/$N" --jq '"head \(.head.sha) files \(.changed_files) state \(.mergeable_state) author \(.user.login)/\(.user.type)"'
-          echo "== close"; api -X PATCH "repos/$R/pulls/$N" -f state=closed --jq .state; echo "exit $?"
+          H=$(api "repos/$R/pulls/725" --jq .head.sha)
+          api "repos/$R/pulls/725" --jq '"files \(.changed_files) state \(.mergeable_state) author \(.user.login)/\(.user.type)"'
+          echo "== close"; api -X PATCH "repos/$R/pulls/725" -f state=closed --jq .state; echo "exit $?"
           sleep 5
-          echo "== delete the branch"; move "$C2" $ZERO; echo "exit $?"
+          echo "== reopen"; api -X PATCH "repos/$R/pulls/725" -f state=open --jq .state; echo "exit $?"
+          sleep 5
+          echo "== close again"; api -X PATCH "repos/$R/pulls/725" -f state=closed --jq .state; echo "exit $?"
+          sleep 5
+          echo "== delete the branch"; move "$H" $ZERO; echo "exit $?"
