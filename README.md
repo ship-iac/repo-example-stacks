@@ -25,15 +25,15 @@ workflow for it; the `drift-*.yml` files call `drift.yml`:
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
 | `plan.yml` | pull request | fan out one plan per stack × env, publish plan artifacts, create a pending apply check per cell, gate on `shipmate / gate` |
-| `apply.yml` | `shipmate apply` comment, or a green plan in an `apply_mode: auto` environment | apply the reviewed plans in **waves** (topological levels of the `after` DAG), before the merge |
+| `apply.yml` | `shipmate apply` comment; for `sbx`, a green autoplan once `dev-eu` has nothing left to apply | apply the reviewed plans in **waves** (topological levels of the `after` DAG), before the merge |
 | `post-merge.yml` | push to `main` | apply nothing: report cells left unapplied, save the provider cache, re-plan open pull requests |
-| `unlock.yml` | `shipmate unlock` comment | release a stranded state lock |
-| `drift.yml` | schedule | plan every stack × env and open or update one pull request per drifted environment |
+| `unlock.yml` | `shipmate unlock <env>` comment | release a stranded state lock |
+| `drift.yml` | schedule | plan every `dev-eu` and `dev-us` cell and open or update one pull request per drifted environment |
 
 The engine's reusable workflows are referenced at `@main`: every run here
 (plan, apply, unlock, post-merge and drift) executes the engine's
 current default branch, so this sample has no engine pin to bump. Expect
-`shipmate doctor` to annotate every run with one WARNING per `uses:` line
+`shipmate doctor` to annotate every plan with one WARNING per `uses:` line
 saying the ref is a branch, and a plan comment on every pull request because
 of it. The warning is for consumers holding deploy credentials; this sample
 has no cloud credentials. `repo-example-stacks-aws` is the release-pinned
