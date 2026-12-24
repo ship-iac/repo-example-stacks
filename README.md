@@ -19,16 +19,19 @@ against the folder-per-env and workspace-per-env layouts.)
 
 ## What this repo tests
 
-The engine ships three workflows (referenced in `.github/workflows/`):
+`.github/workflows/shipmate.yml` calls the engine's `entry.yml`, which routes each event to the engine
+workflow for it; the `drift-*.yml` files call `drift.yml`:
 
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
 | `plan.yml` | pull request | fan out one plan per stack × env, publish plan artifacts, create a pending apply check per cell, gate on `shipmate / gate` |
-| `deploy.yml` | push to `main` | apply the reviewed plans in **waves** (topological levels of the `after` DAG) |
-| `drift.yml` | schedule | plan every stack × env and open/update/close a drift issue |
+| `apply.yml` | `shipmate apply` comment, or a green plan in an `apply_mode: auto` environment | apply the reviewed plans in **waves** (topological levels of the `after` DAG), before the merge |
+| `post-merge.yml` | push to `main` | apply nothing: report cells left unapplied, save the provider cache, re-plan open pull requests |
+| `unlock.yml` | `shipmate unlock` comment | release a stranded state lock |
+| `drift.yml` | schedule | plan every stack × env and open or update one pull request per drifted environment |
 
 The engine's reusable workflows are referenced at `@main`: every run here
-(plan, deploy, drift, comment-driven apply and unlock) executes the engine's
+(plan, apply, unlock, post-merge and drift) executes the engine's
 current default branch, so this sample has no engine pin to bump. Expect
 `shipmate doctor` to annotate every run with one WARNING per `uses:` line
 saying the ref is a branch, and a plan comment on every pull request because
@@ -138,7 +141,7 @@ The graph is **not** duplicated per environment. `dns` runs only under
 `tenant-a`, `tenant-b` straddle both — the *same* directory applied twice, once
 per environment, chosen purely by the `TF_VAR_env`/`TF_VAR_region` exported
 before `tofu`. Ordering (`after`) is stack-to-stack, not per-environment. This
-DAG is what `deploy.yml` walks in waves.
+DAG is what `apply.yml` walks in waves.
 
 Confirm it:
 
