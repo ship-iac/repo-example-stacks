@@ -6,3 +6,4 @@ stack {
 }
 # post-merge probe 2026-12-18
 # post-merge apply probe 2026-12-18
+# startup variable check
